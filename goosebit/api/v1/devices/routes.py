@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import asyncio
 from http.client import HTTPException
 
 from fastapi import APIRouter, Security
@@ -10,7 +9,7 @@ from goosebit.api.responses import StatusResponse
 from goosebit.auth import validate_user_permissions
 from goosebit.auth.permissions import GOOSEBIT_PERMISSIONS
 from goosebit.db.models import Device, Software, UpdateModeEnum
-from goosebit.device_manager import DeviceManager, get_device
+from goosebit.device_manager import DeviceManager
 from goosebit.schema.devices import DeviceSchema
 from goosebit.schema.software import SoftwareSchema
 
@@ -28,17 +27,18 @@ router = APIRouter(prefix="/devices", tags=["devices"])
 async def devices_get(_: Request) -> DevicesResponse:
     devices = await Device.all().prefetch_related("hardware", "assigned_software", "assigned_software__compatibility")
     response = DevicesResponse(devices=devices)
-
-    async def set_assigned_sw(d: DeviceSchema) -> DeviceSchema:
-        device = await get_device(d.id)
-        _, target = await DeviceManager.get_update(device)
-        if target is not None:
-            await target.fetch_related("compatibility")
-            d.assigned_software = SoftwareSchema.model_validate(target)
-        return d
-
-    response.devices = await asyncio.gather(*[set_assigned_sw(d) for d in response.devices])
+    response.devices = await set_target_software(response.devices, devices)
     return response
+
+
+async def set_target_software(schemas: list[DeviceSchema], devices: list[Device]) -> list[DeviceSchema]:
+    """Show the software each device would get (depends on its update mode) as assigned software."""
+    targets = await DeviceManager.get_target_software(devices)
+    for schema in schemas:
+        target = targets.get(schema.id)
+        if target is not None:
+            schema.assigned_software = SoftwareSchema.model_validate(target)
+    return schemas
 
 
 @router.delete(
