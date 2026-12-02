@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import asyncio
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Security
@@ -13,8 +12,6 @@ from goosebit.auth import validate_user_permissions
 from goosebit.auth.permissions import GOOSEBIT_PERMISSIONS
 from goosebit.db.models import Device, Software, UpdateModeEnum
 from goosebit.device_manager import DeviceManager, get_device
-from goosebit.schema.devices import DeviceSchema
-from goosebit.schema.software import SoftwareSchema
 from goosebit.ui.bff.common.requests import DataTableRequest
 from goosebit.ui.bff.common.util import parse_datatables_query
 
@@ -62,16 +59,8 @@ async def devices_post(dt_query: DataTableRequest) -> BFFDeviceResponse:
 
     response = await BFFDeviceResponse.convert(dt_query, query, search_filter)
 
-    async def set_assigned_sw(d: DeviceSchema) -> DeviceSchema:
-        device = await get_device(d.id)
-        _, target = await DeviceManager.get_update(device)
-        if target is not None:
-            await target.fetch_related("compatibility")
-            d.assigned_software = SoftwareSchema.model_validate(target)
-        return d
-
-    updated_devices: list[DeviceSchema] = await asyncio.gather(*[set_assigned_sw(d) for d in response.data])
-    response.data = updated_devices
+    devices = await Device.filter(id__in=[d.id for d in response.data])
+    response.data = await routes.set_target_software(response.data, devices)
     return response
 
 
