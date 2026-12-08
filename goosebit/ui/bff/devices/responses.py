@@ -10,7 +10,11 @@ from tortoise.queryset import QuerySet
 from goosebit.db.models import UpdateModeEnum, UpdateStateEnum
 from goosebit.device_manager import DeviceManager
 from goosebit.schema.devices import DeviceSchema
-from goosebit.ui.bff.common.columns import DeviceColumns, orderable_names, searchable_names
+from goosebit.ui.bff.common.columns import (
+    DeviceColumns,
+    orderable_names,
+    searchable_names,
+)
 from goosebit.ui.bff.common.requests import DataTableRequest
 
 # Integer-enum columns displayed as text: search the term against the enum names, not the column.
