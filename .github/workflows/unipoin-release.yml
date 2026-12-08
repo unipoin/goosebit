@@ -11,10 +11,10 @@ on:
         description: Force a bump even without releasable commits (e.g. after an upstream sync)
         type: choice
         options:
-          - ''
+          - ""
           - patch
           - minor
-        default: ''
+        default: ""
   push:
     branches:
       - master
@@ -45,7 +45,7 @@ jobs:
       - name: Setup Python
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          python-version: '3.13'
+          python-version: "3.13"
 
       # Same hashed tooling as the image build
       - name: Install poetry
@@ -89,7 +89,7 @@ jobs:
       - name: Setup Python
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          python-version: '3.13'
+          python-version: "3.13"
 
       # Reproducible install, every package is checked against its hash
       - name: Install release tooling

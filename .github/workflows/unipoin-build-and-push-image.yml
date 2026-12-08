@@ -8,10 +8,10 @@ on:
   release:
     # 'published' also fires for prereleases, do NOT change this to 'released'
     types:
-      - 'published'
+      - "published"
   pull_request:
     branches:
-      - 'master'
+      - "master"
 
 permissions: {}
 
