@@ -188,16 +188,21 @@ async function sendFileChunks(file) {
     uploadFileInput.disabled = true;
     uploadProgressBar.parentElement.classList.remove("d-none");
 
+    // id of this upload, assigned by the server on the first chunk
+    let uploadId = null;
+
     for (let i = 0; i < totalChunks; i++) {
         const end = Math.min(start + CHUNK_SIZE, file.size);
         const chunk = file.slice(start, end);
         const formData = new FormData();
         formData.append("chunk", chunk);
         formData.append("filename", file.name);
+        formData.append("update_timeout", document.getElementById("file-timeout").value);
         if (i === 0) {
             formData.append("init", "true");
         } else {
             formData.append("init", "false");
+            formData.append("upload_id", uploadId);
         }
 
         if (i === totalChunks - 1) {
@@ -212,6 +217,9 @@ async function sendFileChunks(file) {
         });
 
         if (response.ok) {
+            if (i === 0) {
+                uploadId = (await response.json()).upload_id;
+            }
             uploadedChunks++;
             const progress = (uploadedChunks / totalChunks) * 100;
             uploadProgressBar.style.width = `${progress}%`;
@@ -224,6 +232,8 @@ async function sendFileChunks(file) {
                     <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
                 </div>`;
             }
+            // the server discards the upload on errors, do not send the remaining chunks
+            break;
         }
 
         start = end;
@@ -249,6 +259,7 @@ async function sendFileUrl(url) {
 
     const formData = new FormData();
     formData.append("url", url);
+    formData.append("update_timeout", document.getElementById("url-timeout").value);
 
     const response = await fetch("/ui/bff/software", {
         method: "PUT",

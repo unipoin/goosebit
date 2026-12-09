@@ -1,5 +1,8 @@
 from __future__ import annotations
 
+import re
+import time
+import uuid
 from typing import Annotated
 
 from anyio import Path, open_file
@@ -14,14 +17,19 @@ from goosebit.db.models import Hardware, Rollout, Software
 from goosebit.storage import storage
 from goosebit.ui.bff.common.requests import DataTableRequest
 from goosebit.ui.bff.common.util import parse_datatables_query
-from goosebit.updates import create_software_update
+from goosebit.updates import check_remote_software_url, create_software_update
 from goosebit.util.path import validate_filename
 
 from ..common.columns import SoftwareColumns
 from ..common.responses import DTColumns
-from .responses import BFFSoftwareResponse
+from .responses import BFFSoftwareResponse, SoftwareUploadResponse
 
 router = APIRouter(prefix="/software")
+
+UPLOAD_PREFIX = "upload-"
+UPLOAD_ID_PATTERN = re.compile(r"[0-9a-f]{32}")
+# seconds without a new chunk after which an upload is considered aborted
+UPLOAD_MAX_IDLE = 60 * 60
 
 
 @router.get(
@@ -89,9 +97,12 @@ async def put_update(
     init: bool = Form(default=None),
     done: bool = Form(default=None),
     filename: str = Form(default=None),
-) -> None:
+    update_timeout: int | None = Form(default=None, ge=1),
+    upload_id: str = Form(default=None),
+) -> SoftwareUploadResponse | None:
     if url is not None:
         # remote file
+        await check_remote_software_url(url)
         software = await Software.get_or_none(uri=url)
         if software is not None:
             rollout_count = await Rollout.filter(software=software).count()
@@ -100,9 +111,9 @@ async def put_update(
             else:
                 raise HTTPException(409, "Software with same URL already exists and is referenced by rollout")
 
-        await create_software_update(url, None)
+        await create_software_update(url, None, update_timeout)
     else:
-        # local file
+        # local file, uploaded in chunks; each upload gets its own temporary file
         temp_dir = Path(await storage.get_temp_dir())
 
         try:
@@ -110,9 +121,19 @@ async def put_update(
         except ValueError as e:
             raise HTTPException(400, f"Invalid filename: {e}")
 
-        temp_file = file_path.with_suffix(".tmp")
         if init:
-            await temp_file.unlink(missing_ok=True)
+            await _remove_stale_uploads(temp_dir)
+            upload_id = uuid.uuid4().hex
+            temp_file = _upload_temp_file(temp_dir, upload_id)
+            # exclusive create, never continue or replace another upload
+            async with await open_file(temp_file, "xb"):
+                pass
+        else:
+            if upload_id is None or not UPLOAD_ID_PATTERN.fullmatch(upload_id):
+                raise HTTPException(400, "Invalid or missing upload id")
+            temp_file = _upload_temp_file(temp_dir, upload_id)
+            if not await temp_file.is_file():
+                raise HTTPException(404, "Upload not found or expired")
 
         async with await open_file(temp_file, "ab") as f:
             await f.write(await chunk.read())
@@ -120,9 +141,28 @@ async def put_update(
         if done:
             try:
                 absolute = await file_path.absolute()
-                await create_software_update(absolute.as_uri(), temp_file)
+                await create_software_update(absolute.as_uri(), temp_file, update_timeout)
             finally:
                 await temp_file.unlink(missing_ok=True)
+
+        return SoftwareUploadResponse(upload_id=upload_id)
+
+    return None
+
+
+def _upload_temp_file(temp_dir: Path, upload_id: str) -> Path:
+    return temp_dir.joinpath(f"{UPLOAD_PREFIX}{upload_id}.tmp")
+
+
+async def _remove_stale_uploads(temp_dir: Path) -> None:
+    # remove files of uploads that received no chunk for UPLOAD_MAX_IDLE seconds (aborted uploads)
+    now = time.time()
+    async for path in temp_dir.glob(f"{UPLOAD_PREFIX}*.tmp"):
+        try:
+            if now - (await path.stat()).st_mtime > UPLOAD_MAX_IDLE:
+                await path.unlink(missing_ok=True)
+        except FileNotFoundError:
+            pass
 
 
 @router.get(
@@ -140,6 +180,7 @@ async def devices_get_columns() -> DTColumns:
                 SoftwareColumns.version,
                 SoftwareColumns.compatibility,
                 SoftwareColumns.size,
+                SoftwareColumns.update_timeout,
                 SoftwareColumns.created_at,
             ],
         )
