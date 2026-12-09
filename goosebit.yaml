@@ -29,6 +29,10 @@ poll_time: 00:01:00
 # Limit the number of updates that run at the same time. Can be used to avoid overloading the update server.
 #max_concurrent_updates: 1000
 
+# Seconds a device with a running update may stay without contact before its state changes to "Timeout".
+# Used for software uploaded without an explicit update timeout.
+#default_update_timeout: 600
+
 # Whether to track the IP of the device when it polls.  Useful for debugging, but can be turned off for privacy.
 #track_device_ip: true
 
@@ -55,9 +59,23 @@ poll_time: 00:01:00
 #  If not specified, "token" is used by default (to be used with "external_mode: json")
 #  external_json_key: token
 
+#  Whether devices polling with an unknown id are created automatically (lax and external mode).
+#  If false, devices have to be created via the API (PUT /api/v1/devices) before their first poll.
+#  allow_unknown_devices: true
+
 # Secret key used for parsing user sessions. It is HIGHLY advised to pass this as an environment variable instead.
 # Defaults to a randomized value. If this value is not set, user sessions will not persist when app restarts.
 #secret_key: my_very_top_secret_key123
+
+# Creating software from http(s) URLs. The server downloads the file to read its header.
+#remote_software:
+#  # Set to false if software is only uploaded as files.
+#  enabled: true
+#  # Allow URLs resolving to loopback or private addresses. Link-local addresses (e.g. cloud
+#  # metadata endpoints) are always rejected.
+#  allow_private_networks: true
+#  # Only accept these host names (empty: any host).
+#  allowed_hosts: []
 
 # Lifetime of user sessions and API tokens in seconds, default 12 hours.
 #session_lifetime: 43200
