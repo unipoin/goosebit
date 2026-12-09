@@ -22,7 +22,11 @@ RUN mkdir -p /out && \
         --format requirements.txt --output /out/requirements.txt
 
 COPY . .
-RUN poetry build --format wheel && cp dist/*.whl /out/
+# Fork release version shown in the UI (importlib.metadata), e.g. 0.3.1+unipoin.1.
+# Empty: keep the upstream version from pyproject.toml.
+ARG GOOSEBIT_VERSION=""
+RUN if [ -n "$GOOSEBIT_VERSION" ]; then poetry version "$GOOSEBIT_VERSION"; fi && \
+    poetry build --format wheel && cp dist/*.whl /out/
 
 
 FROM python:3.13.7-alpine@sha256:9ba6d8cbebf0fb6546ae71f2a1c14f6ffd2fdab83af7fa5669734ef30ad48844
